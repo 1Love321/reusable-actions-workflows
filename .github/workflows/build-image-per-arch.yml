@@ -195,16 +195,22 @@ jobs:
         run: |
           "${SCRIPT}" "${GITHUB_WORKSPACE}" --stage=latest
 
-  # Carries a version change downstream: re-points every cyber-dojo-languages
+  # Carries a new image downstream: re-points every cyber-dojo-languages
   # repo built FROM this image, brings the partner start-point repo up to it,
   # and opens an issue here when the language's major.minor moved, so the
   # change reaches someone by email. Runs only when the caller passes its
   # secrets (secrets: inherit) and the propagation App's secrets exist; until
   # then each step below is skipped and the build behaves as before.
+  # A push always propagates: it changes how the image is built, and
+  # versions.json does not record everything a dependant relies on (an
+  # added PHP extension, say). A scheduled rebuild propagates only when
+  # versions changed, so it does not re-pin every dependant each week.
   propagate:
     runs-on: ubuntu-latest
     needs: [set-latest]
-    if: needs.set-latest.outputs.versions_changed == 'true'
+    if: >-
+      github.event_name == 'push' ||
+      needs.set-latest.outputs.versions_changed == 'true'
     permissions:
       contents: read
     steps:
