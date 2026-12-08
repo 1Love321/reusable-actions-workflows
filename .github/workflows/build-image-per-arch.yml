@@ -90,8 +90,11 @@ jobs:
         run: |
           "${SCRIPT}" "${GITHUB_WORKSPACE}" --stage=arch
 
+  # Always runs, and for an x86-64 only language (arm64: false) succeeds
+  # having built nothing, with an empty digest. Gating the steps rather than
+  # the job keeps any job from being skipped, because GitHub skips every job
+  # downstream of a skipped one, however many needs away it is.
   build-arm64:
-    if: inputs.arm64
     runs-on: ubuntu-24.04-arm
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -99,14 +102,17 @@ jobs:
       packages: write
       contents: read
     steps:
-      - uses: cyber-dojo-languages/pinned-checkout@main
+      - if: inputs.arm64
+        uses: cyber-dojo-languages/pinned-checkout@main
 
-      - id: script
+      - if: inputs.arm64
+        id: script
         uses: cyber-dojo-languages/reusable-actions-workflows/fetch-image-builder-script@main
         with:
           ref: ${{ inputs.image_builder_ref }}
 
       - name: Build and push the arm64 image by digest
+        if: inputs.arm64
         id: build
         env:
           SCRIPT: ${{ steps.script.outputs.path }}
@@ -117,16 +123,11 @@ jobs:
         run: |
           "${SCRIPT}" "${GITHUB_WORKSPACE}" --stage=arch
 
-  # Runs only if every architecture asked for built and pushed, so a failure on any one publishes no tag at all. The condition is
-  # spelled out because build-arm64 is skipped for an x86-64 only language,
-  # and a skipped dependency would otherwise skip this job too.
+  # Runs only if both build jobs succeed, so a failure on any architecture
+  # publishes no tag at all.
   create-index:
     runs-on: ubuntu-latest
     needs: [build-amd64, build-arm64]
-    if: >-
-      always() &&
-      needs.build-amd64.result == 'success' &&
-      (inputs.arm64 == false || needs.build-arm64.result == 'success')
     permissions:
       packages: write
       contents: read
